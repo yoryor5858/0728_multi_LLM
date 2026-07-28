@@ -2,6 +2,14 @@ import type { ChatResult, CompareItem, ProviderId } from '../types'
 
 const VOUCHER_STORAGE_KEY = 'kpc-multi-llm-voucher'
 
+export interface ChatOptions {
+  model?: string
+  systemInstruction?: string
+  temperature?: number
+  maxTokens?: number
+  messages?: Array<{ role: 'user' | 'assistant'; content: string }>
+}
+
 export function getStoredVoucher(): string | null {
   try {
     return sessionStorage.getItem(VOUCHER_STORAGE_KEY)
@@ -54,22 +62,29 @@ function requireVoucher(): string {
   return voucher
 }
 
-export async function chat(provider: ProviderId, prompt: string): Promise<ChatResult> {
+export async function chat(
+  provider: ProviderId,
+  prompt: string,
+  options: ChatOptions = {},
+): Promise<ChatResult> {
   const voucher = requireVoucher()
   const res = await fetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ provider, prompt, voucher }),
+    body: JSON.stringify({ provider, prompt, voucher, ...options }),
   })
   return parseJson<ChatResult>(res)
 }
 
-export async function compare(prompt: string): Promise<CompareItem[]> {
+export async function compare(
+  prompt: string,
+  options: Omit<ChatOptions, 'messages' | 'model'> = {},
+): Promise<CompareItem[]> {
   const voucher = requireVoucher()
   const res = await fetch('/api/compare', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ prompt, voucher }),
+    body: JSON.stringify({ prompt, voucher, ...options }),
   })
   return parseJson<CompareItem[]>(res)
 }

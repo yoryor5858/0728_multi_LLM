@@ -45,13 +45,15 @@ function localApiPlugin(): Plugin {
           const { voucherError } = await server.ssrLoadModule(
             '/api/_lib/voucher.ts',
           )
+          const { parseGenerationOptions } = await server.ssrLoadModule(
+            '/api/_lib/generation.ts',
+          )
 
           if (url === '/api/chat' && req.method === 'POST') {
             const provider = body?.provider
             const prompt =
               typeof body?.prompt === 'string' ? body.prompt.trim() : ''
-            const model =
-              typeof body?.model === 'string' ? body.model : undefined
+            const options = parseGenerationOptions(body)
             const voucherIssue = voucherError(body?.voucher)
 
             if (voucherIssue) {
@@ -80,7 +82,7 @@ function localApiPlugin(): Plugin {
             }
 
             try {
-              const result = await routeChat(provider, prompt, model)
+              const result = await routeChat(provider, prompt, options)
               res.statusCode = 200
               res.setHeader('Content-Type', 'application/json')
               res.end(JSON.stringify(result))
@@ -89,7 +91,13 @@ function localApiPlugin(): Plugin {
                 error instanceof Error ? error.message : 'Unknown error'
               res.statusCode = 502
               res.setHeader('Content-Type', 'application/json')
-              res.end(JSON.stringify({ provider, model: model ?? null, error: message }))
+              res.end(
+                JSON.stringify({
+                  provider,
+                  model: options.model ?? null,
+                  error: message,
+                }),
+              )
             }
             return
           }
@@ -97,6 +105,7 @@ function localApiPlugin(): Plugin {
           if (url === '/api/compare' && req.method === 'POST') {
             const prompt =
               typeof body?.prompt === 'string' ? body.prompt.trim() : ''
+            const options = parseGenerationOptions(body)
             const voucherIssue = voucherError(body?.voucher)
 
             if (voucherIssue) {
@@ -113,11 +122,13 @@ function localApiPlugin(): Plugin {
               return
             }
 
+            const { messages: _messages, model: _model, ...shared } = options
+
             const results = await Promise.all(
               PROVIDERS.map(async (provider: string) => {
                 const started = Date.now()
                 try {
-                  return await routeChat(provider, prompt)
+                  return await routeChat(provider, prompt, shared)
                 } catch (error) {
                   return {
                     provider,

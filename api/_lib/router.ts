@@ -1,4 +1,4 @@
-import type { ChatResult, ProviderId } from './types.js'
+import type { ChatResult, GenerationOptions, ProviderId } from './types.js'
 import { DEFAULT_MODELS } from './types.js'
 import { callOpenAI } from './providers/openai.js'
 import { callGemini } from './providers/gemini.js'
@@ -7,7 +7,7 @@ import { callPerplexity } from './providers/perplexity.js'
 
 const adapters: Record<
   ProviderId,
-  (prompt: string, model?: string) => Promise<ChatResult>
+  (prompt: string, options?: GenerationOptions) => Promise<ChatResult>
 > = {
   gpt: callOpenAI,
   gemini: callGemini,
@@ -27,10 +27,10 @@ export function isProviderId(value: unknown): value is ProviderId {
 export async function routeChat(
   provider: ProviderId,
   prompt: string,
-  model?: string,
+  options?: GenerationOptions,
 ): Promise<ChatResult> {
   const adapter = adapters[provider]
-  return adapter(prompt, model)
+  return adapter(prompt, options)
 }
 
 export function defaultModel(provider: ProviderId): string {

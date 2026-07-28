@@ -1,17 +1,24 @@
-import type { ChatResult, ProviderId } from '../types.js'
+import type { ChatResult, GenerationOptions, ProviderId } from '../types.js'
 import { estimateCost, modelFor } from '../pricing.js'
+import {
+  buildOpenAIStyleMessages,
+  clampTemperature,
+  resolveMaxTokens,
+} from '../generation.js'
 
 export async function callPerplexity(
   prompt: string,
-  modelOverride?: string,
+  options?: GenerationOptions,
 ): Promise<ChatResult> {
   const apiKey = process.env.PERPLEXITY_API_KEY
   if (!apiKey) {
     throw new Error('PERPLEXITY_API_KEY is not configured')
   }
 
-  const model = modelFor('perplexity', modelOverride)
+  const model = modelFor('perplexity', options?.model)
   const started = Date.now()
+  const temperature = clampTemperature(options?.temperature)
+  const maxTokens = resolveMaxTokens(options?.maxTokens)
 
   const res = await fetch('https://api.perplexity.ai/chat/completions', {
     method: 'POST',
@@ -21,7 +28,9 @@ export async function callPerplexity(
     },
     body: JSON.stringify({
       model,
-      messages: [{ role: 'user', content: prompt }],
+      messages: buildOpenAIStyleMessages(prompt, options),
+      temperature,
+      max_tokens: maxTokens,
     }),
   })
 

@@ -1,17 +1,42 @@
-import type { ChatResult, ProviderId } from '../types.js'
+import type { ChatResult, GenerationOptions, ProviderId } from '../types.js'
 import { estimateCost, modelFor } from '../pricing.js'
+import {
+  buildOpenAIStyleMessages,
+  clampTemperature,
+  resolveMaxTokens,
+} from '../generation.js'
 
 export async function callAnthropic(
   prompt: string,
-  modelOverride?: string,
+  options?: GenerationOptions,
 ): Promise<ChatResult> {
   const apiKey = process.env.ANTHROPIC_API_KEY
   if (!apiKey) {
     throw new Error('ANTHROPIC_API_KEY is not configured')
   }
 
-  const model = modelFor('claude', modelOverride)
+  const model = modelFor('claude', options?.model)
   const started = Date.now()
+  const temperature = clampTemperature(options?.temperature)
+  const maxTokens = resolveMaxTokens(options?.maxTokens)
+  const allMessages = buildOpenAIStyleMessages(prompt, options)
+  const system = allMessages
+    .filter((m) => m.role === 'system')
+    .map((m) => m.content)
+    .join('\n\n')
+  const messages = allMessages
+    .filter((m) => m.role === 'user' || m.role === 'assistant')
+    .map((m) => ({ role: m.role as 'user' | 'assistant', content: m.content }))
+
+  const body: Record<string, unknown> = {
+    model,
+    max_tokens: maxTokens,
+    temperature,
+    messages,
+  }
+  if (system) {
+    body.system = system
+  }
 
   const res = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
@@ -20,11 +45,7 @@ export async function callAnthropic(
       'x-api-key': apiKey,
       'anthropic-version': '2023-06-01',
     },
-    body: JSON.stringify({
-      model,
-      max_tokens: 1024,
-      messages: [{ role: 'user', content: prompt }],
-    }),
+    body: JSON.stringify(body),
   })
 
   const elapsed = (Date.now() - started) / 1000

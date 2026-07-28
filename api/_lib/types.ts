@@ -1,9 +1,23 @@
 export type ProviderId = 'gpt' | 'gemini' | 'claude' | 'perplexity'
 
-export interface ChatRequest {
+export type ChatMessageRole = 'user' | 'assistant'
+
+export interface ChatHistoryMessage {
+  role: ChatMessageRole
+  content: string
+}
+
+export interface GenerationOptions {
+  model?: string
+  systemInstruction?: string
+  temperature?: number
+  maxTokens?: number
+  messages?: ChatHistoryMessage[]
+}
+
+export interface ChatRequest extends GenerationOptions {
   provider: ProviderId
   prompt: string
-  model?: string
 }
 
 export interface ChatResult {
@@ -44,3 +58,6 @@ export const PROVIDER_LABELS: Record<ProviderId, string> = {
   claude: 'Claude',
   perplexity: 'Perplexity',
 }
+
+export const DEFAULT_TEMPERATURE = 0.7
+export const DEFAULT_MAX_TOKENS = 1024

@@ -1,4 +1,5 @@
 import { Send } from 'lucide-react'
+import { PROMPT_EXAMPLES } from '../constants/promptExamples'
 
 interface PromptInputProps {
   value: string
@@ -19,12 +20,35 @@ export function PromptInput({
 }: PromptInputProps) {
   return (
     <div className="space-y-2">
-      <label
-        htmlFor="prompt"
-        className="text-sm font-medium tracking-wide text-[var(--muted)] uppercase"
-      >
-        Prompt
-      </label>
+      <div className="flex flex-wrap items-center gap-2">
+        <label
+          htmlFor="prompt"
+          className="text-sm font-medium tracking-wide text-[var(--muted)] uppercase"
+        >
+          Prompt
+        </label>
+        {PROMPT_EXAMPLES.map((example) => {
+          const selected = value === example.prompt
+          return (
+            <button
+              key={example.id}
+              type="button"
+              disabled={disabled}
+              title={example.prompt}
+              onClick={() => onChange(example.prompt)}
+              className={[
+                'inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium transition',
+                selected
+                  ? 'border-[var(--accent)] bg-sky-50 text-[var(--accent-deep)] shadow-[0_0_0_1px_var(--accent)]'
+                  : 'border-[var(--line)] bg-white/80 text-[var(--muted)] hover:border-sky-300 hover:text-[var(--accent-deep)]',
+                disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer',
+              ].join(' ')}
+            >
+              {example.title}
+            </button>
+          )
+        })}
+      </div>
       <div className="relative">
         <textarea
           id="prompt"
