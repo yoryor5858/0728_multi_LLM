@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react'
 import { GitCompareArrows, MessageSquare, MessageSquarePlus } from 'lucide-react'
+import { AuthGate } from './components/AuthGate'
 import { ChatThread } from './components/ChatThread'
 import { CompareView } from './components/CompareView'
 import { GenerationSettings } from './components/GenerationSettings'
 import { PromptInput } from './components/PromptInput'
 import { Sidebar, SidebarToggle } from './components/Sidebar'
-import { VoucherGate } from './components/VoucherGate'
 import { useChatSessions } from './hooks/useChatSessions'
+import { useFirebaseAuth } from './hooks/useFirebaseAuth'
 import {
   chat,
   clearStoredVoucher,
@@ -15,6 +16,11 @@ import {
   isExpectedVoucher,
   storeVoucher,
 } from './services/api'
+import {
+  getRemainingFreeChats,
+  incrementChatUsage,
+  isFreeQuotaExceeded,
+} from './services/chatUsage'
 import type { CompareItem } from './types'
 import {
   DEFAULT_MAX_TOKENS,
@@ -36,10 +42,30 @@ export default function App() {
   const [compareTemperature, setCompareTemperature] =
     useState(DEFAULT_TEMPERATURE)
   const [compareMaxTokens, setCompareMaxTokens] = useState(DEFAULT_MAX_TOKENS)
-  const [unlocked, setUnlocked] = useState(() => {
+  const [voucherUnlocked, setVoucherUnlocked] = useState(() => {
     const stored = getStoredVoucher()
     return Boolean(stored && isExpectedVoucher(stored))
   })
+  const [usageTick, setUsageTick] = useState(0)
+
+  const {
+    user,
+    ready: authReady,
+    error: googleError,
+    configured: firebaseConfigured,
+    signInWithGoogle,
+    logOut,
+  } = useFirebaseAuth()
+
+  const quotaExceeded = useMemo(
+    () => isFreeQuotaExceeded(user?.uid),
+    [user?.uid, usageTick],
+  )
+  const remainingFreeChats = useMemo(
+    () => getRemainingFreeChats(user?.uid),
+    [user?.uid, usageTick],
+  )
+  const unlocked = Boolean(user) && (!quotaExceeded || voucherUnlocked)
 
   const {
     sessions,
@@ -65,14 +91,14 @@ export default function App() {
   function handleUnlock(code: string) {
     if (!isExpectedVoucher(code)) return false
     storeVoucher(code.trim())
-    setUnlocked(true)
+    setVoucherUnlocked(true)
     setError(null)
     return true
   }
 
   function handleLock() {
     clearStoredVoucher()
-    setUnlocked(false)
+    setVoucherUnlocked(false)
   }
 
   async function handleSubmit() {
@@ -100,6 +126,10 @@ export default function App() {
           estimatedCost: result.estimatedCost,
           model: result.model,
         })
+        if (user) {
+          incrementChatUsage(user.uid)
+          setUsageTick((n) => n + 1)
+        }
         setPrompt('')
       } else {
         const items = await compare(trimmed, {
@@ -109,6 +139,10 @@ export default function App() {
         })
         setCompareItems(items)
         setComparePrompt(trimmed)
+        if (user) {
+          incrementChatUsage(user.uid)
+          setUsageTick((n) => n + 1)
+        }
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Request failed')
@@ -138,7 +172,9 @@ export default function App() {
         <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 py-6 sm:px-6 sm:py-10">
           <header className="mb-6 text-left">
             <div className="mb-3 flex flex-wrap items-center gap-2">
-              {!sidebarOpen && <SidebarToggle onClick={() => setSidebarOpen(true)} />}
+              {!sidebarOpen && (
+                <SidebarToggle onClick={() => setSidebarOpen(true)} />
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -202,10 +238,18 @@ export default function App() {
           </div>
 
           <main className="space-y-6 rounded-[28px] border border-white/70 bg-white/55 p-5 shadow-[0_20px_60px_-40px_rgba(3,105,161,0.45)] backdrop-blur-sm sm:p-8">
-            <VoucherGate
-              unlocked={unlocked}
-              onUnlock={handleUnlock}
-              onLock={handleLock}
+            <AuthGate
+              user={user}
+              voucherUnlocked={voucherUnlocked}
+              remainingFreeChats={remainingFreeChats}
+              quotaExceeded={quotaExceeded}
+              authReady={authReady}
+              firebaseConfigured={firebaseConfigured}
+              googleError={googleError}
+              onGoogleSignIn={signInWithGoogle}
+              onGoogleSignOut={logOut}
+              onVoucherUnlock={handleUnlock}
+              onVoucherLock={handleLock}
             />
 
             {mode === 'chat' && activeSession ? (
@@ -250,7 +294,7 @@ export default function App() {
               onChange={setPrompt}
               onSubmit={handleSubmit}
               disabled={loading || !unlocked}
-              locked={!unlocked}
+              locked={!user || !unlocked}
             />
 
             {mode === 'chat' ? (
@@ -270,7 +314,10 @@ export default function App() {
           </main>
 
           <footer className="mt-8 space-y-1.5 text-center text-xs text-[var(--muted)]">
-            <p>API keys stay on the server · USD × 1400 ≈ KRW · Sessions in localStorage</p>
+            <p>
+              API keys stay on the server · USD × 1400 ≈ KRW · Sessions in
+              localStorage · Auth: Google + voucher after 3 chats
+            </p>
             <p>
               Developed by JUN ·{' '}
               <a
@@ -284,8 +331,8 @@ export default function App() {
               | React · Vite · TypeScript · Vercel
             </p>
             <p>
-              Built with Cursor · Claude Code · Codex · ChatGPT | Version 1.1.0 · ©
-              2026
+              Built with Cursor · Claude Code · Codex · ChatGPT | Version 1.2.0
+              · © 2026
             </p>
           </footer>
         </div>

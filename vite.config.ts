@@ -42,9 +42,7 @@ function localApiPlugin(): Plugin {
             PROVIDERS,
             DEFAULT_MODELS,
           } = await server.ssrLoadModule('/api/_lib/types.ts')
-          const { voucherError } = await server.ssrLoadModule(
-            '/api/_lib/voucher.ts',
-          )
+          const { authError } = await server.ssrLoadModule('/api/_lib/auth.ts')
           const { parseGenerationOptions } = await server.ssrLoadModule(
             '/api/_lib/generation.ts',
           )
@@ -54,12 +52,16 @@ function localApiPlugin(): Plugin {
             const prompt =
               typeof body?.prompt === 'string' ? body.prompt.trim() : ''
             const options = parseGenerationOptions(body)
-            const voucherIssue = voucherError(body?.voucher)
+            const unauthorized = await authError({
+              authorization: req.headers.authorization,
+              voucher: body?.voucher,
+              chatUsage: body?.chatUsage,
+            })
 
-            if (voucherIssue) {
+            if (unauthorized) {
               res.statusCode = 401
               res.setHeader('Content-Type', 'application/json')
-              res.end(JSON.stringify({ error: voucherIssue }))
+              res.end(JSON.stringify({ error: unauthorized }))
               return
             }
 
@@ -106,12 +108,16 @@ function localApiPlugin(): Plugin {
             const prompt =
               typeof body?.prompt === 'string' ? body.prompt.trim() : ''
             const options = parseGenerationOptions(body)
-            const voucherIssue = voucherError(body?.voucher)
+            const unauthorized = await authError({
+              authorization: req.headers.authorization,
+              voucher: body?.voucher,
+              chatUsage: body?.chatUsage,
+            })
 
-            if (voucherIssue) {
+            if (unauthorized) {
               res.statusCode = 401
               res.setHeader('Content-Type', 'application/json')
-              res.end(JSON.stringify({ error: voucherIssue }))
+              res.end(JSON.stringify({ error: unauthorized }))
               return
             }
 
